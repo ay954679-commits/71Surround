@@ -56,99 +56,153 @@ private:
         Rrs
     };
 
+    // High-precision 64-bit TPT State Variable Filter
     struct TptSvf
     {
         double sampleRate = 44100.0;
-        float ic1eq = 0.0f;
-        float ic2eq = 0.0f;
-        float g = 0.0f;
-        float k = 1.41421356f;
-        float a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
+        double ic1eq = 0.0;
+        double ic2eq = 0.0;
+        double g = 0.0;
+        double k = 1.4142135623730951;
+        double a1 = 0.0, a2 = 0.0, a3 = 0.0;
 
-        void reset() noexcept { ic1eq = 0.0f; ic2eq = 0.0f; }
+        void reset() noexcept { ic1eq = 0.0; ic2eq = 0.0; }
 
-        void setLowPass (double sr, float cutoffHz, float q = 0.7071f) noexcept
+        void setCutoff (double sr, double cutoffHz, double q = 0.7071067811865475) noexcept
         {
             sampleRate = sr;
-            const float fc = juce::jlimit (20.0f, static_cast<float> (sr * 0.45), cutoffHz);
-            g = std::tan (juce::MathConstants<float>::pi * fc / static_cast<float> (sr));
-            k = 1.0f / q;
-            a1 = 1.0f / (1.0f + g * (g + k));
+            const double fc = juce::jlimit (15.0, sr * 0.46, cutoffHz);
+            g = std::tan (juce::MathConstants<double>::pi * fc / sr);
+            k = 1.0 / juce::jmax (0.1, q);
+            a1 = 1.0 / (1.0 + g * (g + k));
             a2 = g * a1;
             a3 = g * a2;
         }
 
-        float processLowPass (float v0) noexcept
+        double processLowPass (double v0) noexcept
         {
-            const float v3 = v0 - ic2eq;
-            const float v1 = a1 * ic1eq + a2 * v3;
-            const float v2 = ic2eq + a2 * ic1eq + a3 * v3;
-            ic1eq = 2.0f * v1 - ic1eq;
-            ic2eq = 2.0f * v2 - ic2eq;
+            const double v3 = v0 - ic2eq;
+            const double v1 = a1 * ic1eq + a2 * v3;
+            const double v2 = ic2eq + a2 * ic1eq + a3 * v3;
+            ic1eq = 2.0 * v1 - ic1eq;
+            ic2eq = 2.0 * v2 - ic2eq;
             return v2;
         }
 
-        float processHighPass (float v0) noexcept
+        double processHighPass (double v0) noexcept
         {
-            const float v3 = v0 - ic2eq;
-            const float v1 = a1 * ic1eq + a2 * v3;
-            const float v2 = ic2eq + a2 * ic1eq + a3 * v3;
-            ic1eq = 2.0f * v1 - ic1eq;
-            ic2eq = 2.0f * v2 - ic2eq;
+            const double v3 = v0 - ic2eq;
+            const double v1 = a1 * ic1eq + a2 * v3;
+            const double v2 = ic2eq + a2 * ic1eq + a3 * v3;
+            ic1eq = 2.0 * v1 - ic1eq;
+            ic2eq = 2.0 * v2 - ic2eq;
             return v0 - k * v1 - v2;
         }
     };
 
-    struct BiquadFilter
+    // High-precision 64-bit Transposed Direct Form II Biquad Filter (Mastering Grade)
+    struct Biquad64
     {
-        float b0 = 1.0f, b1 = 0.0f, b2 = 0.0f;
-        float a1 = 0.0f, a2 = 0.0f;
-        float z1 = 0.0f, z2 = 0.0f;
+        double b0 = 1.0, b1 = 0.0, b2 = 0.0;
+        double a1 = 0.0, a2 = 0.0;
+        double z1 = 0.0, z2 = 0.0;
 
-        void reset() noexcept { z1 = 0.0f; z2 = 0.0f; }
+        void reset() noexcept { z1 = 0.0; z2 = 0.0; }
 
-        void setPeak (double sr, float freqHz, float q, float gainDb) noexcept
+        void setPeak (double sr, double freqHz, double q, double gainDb) noexcept
         {
-            const float fc = juce::jlimit (20.0f, static_cast<float> (sr * 0.45), freqHz);
-            const float a = std::pow (10.0f, gainDb / 40.0f);
-            const float w0 = juce::MathConstants<float>::twoPi * fc / static_cast<float> (sr);
-            const float cosW = std::cos (w0);
-            const float alpha = std::sin (w0) / (2.0f * q);
+            const double fc = juce::jlimit (15.0, sr * 0.46, freqHz);
+            const double a = std::pow (10.0, gainDb / 40.0);
+            const double w0 = juce::MathConstants<double>::twoPi * fc / sr;
+            const double cosW = std::cos (w0);
+            const double alpha = std::sin (w0) / (2.0 * juce::jmax (0.1, q));
 
-            const float a0Inv = 1.0f / (1.0f + alpha / a);
-            b0 = (1.0f + alpha * a) * a0Inv;
-            b1 = (-2.0f * cosW) * a0Inv;
-            b2 = (1.0f - alpha * a) * a0Inv;
-            a1 = (-2.0f * cosW) * a0Inv;
-            a2 = (1.0f - alpha / a) * a0Inv;
+            const double a0Inv = 1.0 / (1.0 + alpha / a);
+            b0 = (1.0 + alpha * a) * a0Inv;
+            b1 = (-2.0 * cosW) * a0Inv;
+            b2 = (1.0 - alpha * a) * a0Inv;
+            a1 = (-2.0 * cosW) * a0Inv;
+            a2 = (1.0 - alpha / a) * a0Inv;
         }
 
-        void setHighShelf (double sr, float freqHz, float slope, float gainDb) noexcept
+        void setLowShelf (double sr, double freqHz, double slope, double gainDb) noexcept
         {
-            const float fc = juce::jlimit (20.0f, static_cast<float> (sr * 0.45), freqHz);
-            const float a = std::pow (10.0f, gainDb / 40.0f);
-            const float w0 = juce::MathConstants<float>::twoPi * fc / static_cast<float> (sr);
-            const float cosW = std::cos (w0);
-            const float sinW = std::sin (w0);
-            const float alpha = (sinW * 0.5f) * std::sqrt ((a + 1.0f / a) * (1.0f / slope - 1.0f) + 2.0f);
-            const float twoSqrtAAlpha = 2.0f * std::sqrt (a) * alpha;
+            const double fc = juce::jlimit (15.0, sr * 0.46, freqHz);
+            const double a = std::pow (10.0, gainDb / 40.0);
+            const double w0 = juce::MathConstants<double>::twoPi * fc / sr;
+            const double cosW = std::cos (w0);
+            const double sinW = std::sin (w0);
+            const double alpha = (sinW * 0.5) * std::sqrt ((a + 1.0 / a) * (1.0 / slope - 1.0) + 2.0);
+            const double twoSqrtAAlpha = 2.0 * std::sqrt (a) * alpha;
 
-            const float a0 = (a + 1.0f) - (a - 1.0f) * cosW + twoSqrtAAlpha;
-            const float a0Inv = 1.0f / a0;
+            const double a0 = (a + 1.0) + (a - 1.0) * cosW + twoSqrtAAlpha;
+            const double a0Inv = 1.0 / a0;
 
-            b0 = (a * ((a + 1.0f) + (a - 1.0f) * cosW + twoSqrtAAlpha)) * a0Inv;
-            b1 = (-2.0f * a * ((a - 1.0f) + (a + 1.0f) * cosW)) * a0Inv;
-            b2 = (a * ((a + 1.0f) + (a - 1.0f) * cosW - twoSqrtAAlpha)) * a0Inv;
-            a1 = (2.0f * ((a - 1.0f) - (a + 1.0f) * cosW)) * a0Inv;
-            a2 = ((a + 1.0f) - (a - 1.0f) * cosW - twoSqrtAAlpha) * a0Inv;
+            b0 = (a * ((a + 1.0) - (a - 1.0) * cosW + twoSqrtAAlpha)) * a0Inv;
+            b1 = (2.0 * a * ((a - 1.0) - (a + 1.0) * cosW)) * a0Inv;
+            b2 = (a * ((a + 1.0) - (a - 1.0) * cosW - twoSqrtAAlpha)) * a0Inv;
+            a1 = (-2.0 * ((a - 1.0) + (a + 1.0) * cosW)) * a0Inv;
+            a2 = ((a + 1.0) + (a - 1.0) * cosW - twoSqrtAAlpha) * a0Inv;
         }
 
-        float process (float x) noexcept
+        void setHighShelf (double sr, double freqHz, double slope, double gainDb) noexcept
         {
-            const float y = b0 * x + z1;
+            const double fc = juce::jlimit (15.0, sr * 0.46, freqHz);
+            const double a = std::pow (10.0, gainDb / 40.0);
+            const double w0 = juce::MathConstants<double>::twoPi * fc / sr;
+            const double cosW = std::cos (w0);
+            const double sinW = std::sin (w0);
+            const double alpha = (sinW * 0.5) * std::sqrt ((a + 1.0 / a) * (1.0 / slope - 1.0) + 2.0);
+            const double twoSqrtAAlpha = 2.0 * std::sqrt (a) * alpha;
+
+            const double a0 = (a + 1.0) - (a - 1.0) * cosW + twoSqrtAAlpha;
+            const double a0Inv = 1.0 / a0;
+
+            b0 = (a * ((a + 1.0) + (a - 1.0) * cosW + twoSqrtAAlpha)) * a0Inv;
+            b1 = (-2.0 * a * ((a - 1.0) + (a + 1.0) * cosW)) * a0Inv;
+            b2 = (a * ((a + 1.0) + (a - 1.0) * cosW - twoSqrtAAlpha)) * a0Inv;
+            a1 = (2.0 * ((a - 1.0) - (a + 1.0) * cosW)) * a0Inv;
+            a2 = ((a + 1.0) - (a - 1.0) * cosW - twoSqrtAAlpha) * a0Inv;
+        }
+
+        double process (double x) noexcept
+        {
+            const double y = b0 * x + z1;
             z1 = b1 * x - a1 * y + z2;
             z2 = b2 * x - a2 * y;
             return y;
+        }
+    };
+
+    // Schroeder Allpass Diffuser for lush, open reverb
+    struct AllpassDiffuser
+    {
+        std::vector<double> buffer;
+        int writePos = 0;
+        int delaySamples = 64;
+        double gain = 0.55;
+
+        void prepare (int maxSamples)
+        {
+            buffer.assign (static_cast<size_t> (juce::jmax (16, maxSamples)), 0.0);
+            writePos = 0;
+        }
+
+        void reset() noexcept
+        {
+            std::fill (buffer.begin(), buffer.end(), 0.0);
+            writePos = 0;
+        }
+
+        double process (double input) noexcept
+        {
+            const int len = static_cast<int> (buffer.size());
+            const int rp = (writePos - delaySamples + len) % len;
+            const double bufOut = buffer[static_cast<size_t> (rp)];
+            const double output = -input + bufOut;
+            buffer[static_cast<size_t> (writePos)] = input + bufOut * gain;
+            writePos = (writePos + 1) % len;
+            return output;
         }
     };
 
@@ -158,6 +212,7 @@ private:
 
     void updateUpliftFilters (float upliftNorm, float elevationDeg);
     void updateReverbAndReflectionFilters (int presetIndex, float sizeNorm, float hpHz, float lpHz);
+    void updateMasterEqFilters (float lowFreq, float lowGain, float midFreq, float midGain, float midQ, float highFreq, float highGain);
 
     juce::AudioProcessorValueTreeState apvts;
 
@@ -181,6 +236,16 @@ private:
     std::atomic<float>* rawReflectionsGain = nullptr;
     std::atomic<float>* rawBypass = nullptr;
 
+    // Pro 3-Band EQ atomic pointers
+    std::atomic<float>* rawEqOn = nullptr;
+    std::atomic<float>* rawEqLowFreq = nullptr;
+    std::atomic<float>* rawEqLowGain = nullptr;
+    std::atomic<float>* rawEqMidFreq = nullptr;
+    std::atomic<float>* rawEqMidGain = nullptr;
+    std::atomic<float>* rawEqMidQ = nullptr;
+    std::atomic<float>* rawEqHighFreq = nullptr;
+    std::atomic<float>* rawEqHighGain = nullptr;
+
     // Smoothers
     std::array<juce::LinearSmoothedValue<float>, kNumOutputChannels> channelGainSmoothers;
     std::array<juce::LinearSmoothedValue<float>, kNumOutputChannels> panWeightLSmoothers;
@@ -195,34 +260,53 @@ private:
     juce::AudioBuffer<float> inputScratchBuffer;
     juce::AudioBuffer<float> wetMixBuffer;
 
-    // Uplift Engine DSP (stereo pre-spatializer + spatial height clarity)
-    std::array<BiquadFilter, 2> upliftLowMidCarve;
-    std::array<BiquadFilter, 2> upliftPinnaLift;
-    std::array<BiquadFilter, 2> upliftAirShelf;
-    std::array<TptSvf, 2> upliftExciterHP;
-    std::array<TptSvf, 2> upliftSideHP;
+    // Harshness-free Vertical Uplift Engine DSP (64-bit)
+    std::array<Biquad64, 2> upliftMudCarve;       // Gentle 220 Hz boxy reduction
+    std::array<Biquad64, 2> upliftHarshTame;      // Smooth 7.8 kHz sibilance tame (-1.6 dB)
+    std::array<Biquad64, 2> upliftVelvetAir;      // Silky 13.5 kHz+ ultra-air lift
+    std::array<TptSvf, 2>   upliftSideAirHP;      // Clean high-side expansion
+    std::array<std::vector<double>, 2> upliftMicroDelay;
+    std::array<int, 2> upliftDelayWritePos {};
+    int upliftDelaySamplesR = 18;
+    double upliftInRmsEnv = 1e-6;
+    double upliftOutRmsEnv = 1e-6;
     float lastUpliftAmount = -1.0f;
     float lastElevationDeg = -999.0f;
 
-    // 8-channel Hadamard FDN Reverb
+    // Open & Airy 8-channel Hadamard FDN Reverb with Pre-Delay & Allpass Diffusion
     static constexpr int kFdnSize = 8;
-    std::array<std::vector<float>, kFdnSize> fdnDelayLines;
+    static constexpr int kNumDiffusers = 4;
+    std::array<std::vector<double>, 2> revPreDelayLine;
+    std::array<int, 2> revPreDelayWritePos {};
+    int revPreDelaySamples = 882; // ~20 ms
+    std::array<std::array<AllpassDiffuser, kNumDiffusers>, 2> revInputDiffusers;
+
+    std::array<std::vector<double>, kFdnSize> fdnDelayLines;
     std::array<int, kFdnSize> fdnWritePos {};
     std::array<int, kFdnSize> fdnDelaySamples {};
     std::array<TptSvf, kFdnSize> fdnDampLP;
     std::array<TptSvf, kFdnSize> fdnDampHP;
     std::array<TptSvf, kFdnSize> fdnOutHP;
     std::array<TptSvf, kFdnSize> fdnOutLP;
-    float fdnFeedback = 0.72f;
+    std::array<Biquad64, kFdnSize> fdnAirShelf;
+    double fdnFeedback = 0.74;
 
     // 8-channel Early Reflections
-    std::array<std::vector<float>, kNumOutputChannels> erDelayLines;
+    std::array<std::vector<double>, kNumOutputChannels> erDelayLines;
     std::array<int, kNumOutputChannels> erWritePos {};
     std::array<int, kNumOutputChannels> erDelaySamples {};
     std::array<TptSvf, kNumOutputChannels> erLowPass;
 
     // Air absorption for distance
     std::array<TptSvf, 2> distanceAirLP;
+
+    // Pro Mastering 3-Band EQ (8 output channels, 64-bit precision)
+    std::array<Biquad64, kNumOutputChannels> eqLowShelf;
+    std::array<Biquad64, kNumOutputChannels> eqMidPeak;
+    std::array<Biquad64, kNumOutputChannels> eqHighShelf;
+    float lastEqLowFreq = -1.0f, lastEqLowGain = -999.0f;
+    float lastEqMidFreq = -1.0f, lastEqMidGain = -999.0f, lastEqMidQ = -1.0f;
+    float lastEqHighFreq = -1.0f, lastEqHighGain = -999.0f;
 
     double currentSampleRate = 44100.0;
     int lastReverbPreset = -1;
