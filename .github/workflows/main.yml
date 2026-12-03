@@ -29,13 +29,9 @@ jobs:
           juce_generate_juce_header(My71Surround)
           target_sources(My71Surround PRIVATE
               Source/PluginProcessor.cpp
-              Source/PluginProcessor.h)
-                        target_sources(My71Surround PRIVATE
-              Source/PluginProcessor.cpp
               Source/PluginProcessor.h
               Source/PluginEditor.cpp
               Source/PluginEditor.h)
-
           target_compile_definitions(My71Surround PUBLIC
               JUCE_WEB_BROWSER=0
               JUCE_USE_CURL=0
