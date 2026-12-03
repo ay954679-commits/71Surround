@@ -20,6 +20,10 @@ jobs:
           ref: 8.0.4
           path: JUCE
 
+      - name: Link JUCE to C:\JUCE
+        run: |
+          New-Item -ItemType Junction -Path "C:\JUCE" -Target "$PWD\JUCE"
+
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
