@@ -23,13 +23,13 @@ jobs:
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Build VST3 (Visual Studio 2022)
+      - name: Build VST3 (Visual Studio 2026)
         run: |
-          $sln = Get-ChildItem -Path "Builds/VisualStudio2022" -Filter "*.sln" | Select-Object -First 1
-          msbuild $sln.FullName /p:Configuration=Release /p:Platform=x64 /m
+          $sln = Get-ChildItem -Path "Builds/VisualStudio2026" -Filter "*.sln" | Select-Object -First 1
+          msbuild $sln.FullName /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143 /m
 
       - name: Upload VST3 Artifact
         uses: actions/upload-artifact@v4
         with:
           name: 71Surround-VST3-Windows
-          path: Builds/VisualStudio2022/x64/Release/VST3/*.vst3
+          path: Builds/VisualStudio2026/x64/Release/VST3/*.vst3
